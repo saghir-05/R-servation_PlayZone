@@ -1,0 +1,698 @@
+// PlayZone — Prisma schema
+// PostgreSQL is the production database. The local demo runs the same schema
+// on PGlite (PostgreSQL compiled to WASM) through a Prisma driver adapter.
+//
+// Money is stored as Decimal(10,2) with an explicit currency on every amount.
+// All timestamps are UTC; facility-local scheduling uses Facility.timezone.
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum Role {
+  CUSTOMER
+  OWNER
+  STAFF
+  SUPER_ADMIN
+}
+
+enum OwnerStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  SUSPENDED
+}
+
+enum FacilityStatus {
+  DRAFT
+  PENDING_REVIEW
+  PUBLISHED
+  PAUSED
+  SUSPENDED
+}
+
+enum FieldStatus {
+  DRAFT
+  PUBLISHED
+  PAUSED
+  MAINTENANCE
+}
+
+enum SurfaceType {
+  NATURAL_GRASS
+  ARTIFICIAL_GRASS
+  FUTSAL_COURT
+  PADEL_COURT
+  HARD_COURT
+  CLAY
+  INDOOR
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  EXPIRED
+  COMPLETED
+  NO_SHOW
+}
+
+enum BookingSource {
+  ONLINE
+  MANUAL
+}
+
+enum PaymentStatus {
+  PENDING
+  AUTHORIZED
+  PAID
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum PaymentMethod {
+  CARD
+  CASH
+  BANK_TRANSFER
+  WALLET
+}
+
+enum PaymentProvider {
+  SIMULATED
+  STRIPE
+  CMI
+}
+
+enum RefundStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  PROCESSED
+  FAILED
+}
+
+enum ExceptionType {
+  CLOSURE
+  MAINTENANCE
+  BLOCKED_SLOT
+  SPECIAL_HOURS
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+enum CouponType {
+  PERCENT
+  FIXED
+}
+
+enum CommissionStatus {
+  PENDING
+  INVOICED
+  PAID
+}
+
+// ---------------------------------------------------------------------------
+// Identity
+// ---------------------------------------------------------------------------
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  emailVerified DateTime?
+  passwordHash  String
+  name          String
+  phone         String?
+  image         String?
+  role          Role      @default(CUSTOMER)
+  locale        String    @default("fr")
+  currency      String    @default("MAD")
+  isActive      Boolean   @default(true)
+  lastLoginAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  ownerProfile     OwnerProfile?
+  staffMemberships StaffMember[]
+  bookings         Booking[]          @relation("CustomerBookings")
+  bookingsCreated  Booking[]          @relation("BookingsCreated")
+  reviews          Review[]
+  favorites        Favorite[]
+  notifications    Notification[]
+  couponUses       CouponRedemption[]
+  refundsRequested Refund[]           @relation("RefundRequester")
+  auditLogs        AuditLog[]
+
+  @@index([role])
+  @@index([createdAt])
+}
+
+model OwnerProfile {
+  id             String      @id @default(cuid())
+  userId         String      @unique
+  businessName   String
+  legalName      String?
+  taxId          String?
+  phone          String?
+  address        String?
+  city           String?
+  description    String?
+  logoUrl        String?
+  status         OwnerStatus @default(PENDING)
+  commissionRate Decimal     @default(5.00) @db.Decimal(5, 2)
+  payoutIban     String?
+  verifiedAt     DateTime?
+  rejectionNote  String?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  facilities Facility[]
+  staff      StaffMember[]
+  coupons    Coupon[]
+  commissions Commission[]
+
+  @@index([status])
+}
+
+model StaffMember {
+  id         String   @id @default(cuid())
+  userId     String
+  ownerId    String
+  facilityId String?
+  title      String   @default("Staff")
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+
+  user     User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  owner    OwnerProfile @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  facility Facility?    @relation(fields: [facilityId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, ownerId])
+  @@index([ownerId])
+  @@index([facilityId])
+}
+
+// ---------------------------------------------------------------------------
+// Catalogue
+// ---------------------------------------------------------------------------
+
+model City {
+  id        String  @id @default(cuid())
+  name      String
+  nameAr    String?
+  nameEn    String?
+  slug      String  @unique
+  region    String?
+  imageUrl  String?
+  isPopular Boolean @default(false)
+
+  facilities Facility[]
+}
+
+model Sport {
+  id          String  @id @default(cuid())
+  name        String
+  nameAr      String?
+  nameEn      String?
+  slug        String  @unique
+  icon        String?
+  description String?
+  imageUrl    String?
+  isActive    Boolean @default(true)
+
+  fields Field[]
+}
+
+model Amenity {
+  id       String @id @default(cuid())
+  name     String
+  nameAr   String?
+  nameEn   String?
+  slug     String @unique
+  icon     String?
+  category String @default("general")
+
+  facilities Facility[]
+}
+
+model Facility {
+  id          String         @id @default(cuid())
+  ownerId     String
+  cityId      String?
+  name        String
+  slug        String         @unique
+  description String?
+  address     String
+  city        String
+  region      String?
+  postalCode  String?
+  country     String         @default("MA")
+  latitude    Decimal?       @db.Decimal(10, 7)
+  longitude   Decimal?       @db.Decimal(10, 7)
+  phone       String?
+  email       String?
+  website     String?
+  timezone    String         @default("Africa/Casablanca")
+  currency    String         @default("MAD")
+  status      FacilityStatus @default(DRAFT)
+  isDemo      Boolean        @default(false)
+  isFeatured  Boolean        @default(false)
+  coverImage  String?
+  rules       String?
+  // Booking policy
+  cancellationHours     Int     @default(24)
+  minAdvanceMinutes     Int     @default(60)
+  maxAdvanceDays        Int     @default(60)
+  depositPercent        Int     @default(0)
+  allowPayAtVenue       Boolean @default(true)
+  requireDepositOnline  Boolean @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  owner    OwnerProfile @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  cityRef  City?        @relation(fields: [cityId], references: [id], onDelete: SetNull)
+  fields   Field[]
+  amenities Amenity[]
+  openingHours OpeningHours[]
+  exceptions   AvailabilityException[]
+  staff        StaffMember[]
+
+  @@index([city])
+  @@index([cityId])
+  @@index([ownerId])
+  @@index([status, isFeatured])
+  @@index([slug])
+}
+
+model Field {
+  id                  String      @id @default(cuid())
+  facilityId          String
+  sportId             String
+  name                String
+  slug                String
+  description         String?
+  surface             SurfaceType @default(ARTIFICIAL_GRASS)
+  capacity            Int         @default(10)
+  indoor              Boolean     @default(false)
+  status              FieldStatus @default(DRAFT)
+  slotMinutes         Int         @default(60)
+  minDurationMinutes  Int         @default(60)
+  maxDurationMinutes  Int         @default(180)
+  bufferMinutes       Int         @default(0)
+  isFeatured          Boolean     @default(false)
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+
+  facility    Facility    @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  sport       Sport       @relation(fields: [sportId], references: [id], onDelete: Restrict)
+  images      FieldImage[]
+  pricingRules PricingRule[]
+  bookings    Booking[]
+  holds       BookingHold[]
+  exceptions  AvailabilityException[]
+  reviews     Review[]
+  favorites   Favorite[]
+  coupons     Coupon[]
+
+  @@unique([facilityId, slug])
+  @@index([facilityId, status])
+  @@index([sportId])
+  @@index([isFeatured])
+}
+
+model FieldImage {
+  id        String   @id @default(cuid())
+  fieldId   String
+  url       String
+  alt       String?
+  sortOrder Int      @default(0)
+  isCover   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  field Field @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+
+  @@index([fieldId, sortOrder])
+}
+
+model OpeningHours {
+  id         String  @id @default(cuid())
+  facilityId String
+  dayOfWeek  Int // 0 = Sunday … 6 = Saturday
+  opensMinute  Int   @default(480)
+  closesMinute Int   @default(1380)
+  isClosed     Boolean @default(false)
+
+  facility Facility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+
+  @@unique([facilityId, dayOfWeek])
+  @@index([facilityId])
+}
+
+model AvailabilityException {
+  id            String        @id @default(cuid())
+  facilityId    String
+  fieldId       String?
+  type          ExceptionType
+  startsAt      DateTime
+  endsAt        DateTime
+  startMinute   Int?
+  endMinute     Int?
+  reason        String?
+  createdById   String?
+  createdAt     DateTime      @default(now())
+
+  facility Facility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  field    Field?   @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+
+  @@index([facilityId, startsAt, endsAt])
+  @@index([fieldId, startsAt, endsAt])
+}
+
+model PricingRule {
+  id           String   @id @default(cuid())
+  fieldId      String
+  label        String
+  dayOfWeek    Int? // null = every day
+  startMinute  Int      @default(0)
+  endMinute    Int      @default(1440)
+  pricePerHour Decimal  @db.Decimal(10, 2)
+  currency     String   @default("MAD")
+  priority     Int      @default(0)
+  isPeak       Boolean  @default(false)
+  validFrom    DateTime?
+  validTo      DateTime?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  field Field @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+
+  @@index([fieldId, dayOfWeek])
+  @@index([fieldId, isActive])
+}
+
+// ---------------------------------------------------------------------------
+// Bookings
+// ---------------------------------------------------------------------------
+
+model Booking {
+  id               String        @id @default(cuid())
+  reference        String        @unique
+  fieldId          String
+  customerId       String
+  createdById      String?
+  status           BookingStatus @default(PENDING)
+  source           BookingSource @default(ONLINE)
+  startsAt         DateTime
+  endsAt           DateTime
+  durationMinutes  Int
+  slotMinutes      Int           @default(60)
+  currency         String        @default("MAD")
+  subtotal         Decimal       @db.Decimal(10, 2)
+  discount         Decimal       @default(0) @db.Decimal(10, 2)
+  total            Decimal       @db.Decimal(10, 2)
+  amountPaid       Decimal       @default(0) @db.Decimal(10, 2)
+  amountDue        Decimal       @default(0) @db.Decimal(10, 2)
+  customerName     String
+  customerEmail    String
+  customerPhone    String
+  notes            String?
+  internalNotes    String?
+  priceBreakdown   Json?
+  holdExpiresAt    DateTime?
+  confirmedAt      DateTime?
+  cancelledAt      DateTime?
+  cancellationReason String?
+  completedAt      DateTime?
+  couponId         String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  field     Field        @relation(fields: [fieldId], references: [id], onDelete: Restrict)
+  customer  User         @relation("CustomerBookings", fields: [customerId], references: [id], onDelete: Restrict)
+  createdBy User?        @relation("BookingsCreated", fields: [createdById], references: [id], onDelete: SetNull)
+  coupon    Coupon?      @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  hold      BookingHold?
+  payments  Payment[]
+  refunds   Refund[]
+  commission Commission?
+  review    Review?
+  couponRedemption CouponRedemption?
+  notifications Notification[]
+
+  @@index([fieldId, startsAt, endsAt])
+  @@index([customerId, startsAt])
+  @@index([status, startsAt])
+  @@index([startsAt])
+  @@index([createdAt])
+}
+
+model BookingHold {
+  id         String    @id @default(cuid())
+  bookingId  String    @unique
+  fieldId    String
+  startsAt   DateTime
+  endsAt     DateTime
+  expiresAt  DateTime
+  releasedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  field   Field   @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@index([fieldId, startsAt, endsAt])
+}
+
+// ---------------------------------------------------------------------------
+// Payments
+// ---------------------------------------------------------------------------
+
+model Payment {
+  id             String          @id @default(cuid())
+  bookingId      String
+  provider       PaymentProvider @default(SIMULATED)
+  providerRef    String?
+  method         PaymentMethod   @default(CARD)
+  status         PaymentStatus   @default(PENDING)
+  amount         Decimal         @db.Decimal(10, 2)
+  currency       String          @default("MAD")
+  amountRefunded Decimal         @default(0) @db.Decimal(10, 2)
+  idempotencyKey String?         @unique
+  failureReason  String?
+  metadata       Json?
+  paidAt         DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  booking Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  refunds Refund[]
+
+  @@index([bookingId])
+  @@index([status])
+  @@index([providerRef])
+  @@index([createdAt])
+}
+
+model Refund {
+  id           String       @id @default(cuid())
+  paymentId    String
+  bookingId    String
+  amount       Decimal      @db.Decimal(10, 2)
+  currency     String       @default("MAD")
+  status       RefundStatus @default(REQUESTED)
+  reason       String?
+  providerRef  String?
+  requestedById String?
+  processedAt  DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  payment     Payment  @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  booking     Booking  @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  requestedBy User?    @relation("RefundRequester", fields: [requestedById], references: [id], onDelete: SetNull)
+
+  @@index([bookingId])
+  @@index([paymentId])
+  @@index([status])
+}
+
+model Commission {
+  id        String           @id @default(cuid())
+  bookingId String           @unique
+  ownerId   String
+  amount    Decimal          @db.Decimal(10, 2)
+  currency  String           @default("MAD")
+  rate      Decimal          @db.Decimal(5, 2)
+  status    CommissionStatus @default(PENDING)
+  createdAt DateTime         @default(now())
+  settledAt DateTime?
+
+  booking Booking      @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  owner   OwnerProfile @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+
+  @@index([ownerId, createdAt])
+  @@index([status])
+}
+
+model WebhookEvent {
+  id          String   @id @default(cuid())
+  provider    String
+  eventId     String
+  type        String
+  payload     Json?
+  processedAt DateTime?
+  createdAt   DateTime @default(now())
+
+  @@unique([provider, eventId])
+  @@index([createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Growth
+// ---------------------------------------------------------------------------
+
+model Coupon {
+  id              String     @id @default(cuid())
+  code            String     @unique
+  type            CouponType
+  value           Decimal    @db.Decimal(10, 2)
+  currency        String     @default("MAD")
+  minAmount       Decimal?   @db.Decimal(10, 2)
+  maxDiscount     Decimal?   @db.Decimal(10, 2)
+  startsAt        DateTime?
+  endsAt          DateTime?
+  maxRedemptions  Int?
+  perCustomerLimit Int       @default(1)
+  redemptionCount Int        @default(0)
+  isActive        Boolean    @default(true)
+  ownerId         String?
+  fieldId         String?
+  description     String?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  owner    OwnerProfile? @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  field    Field?        @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+  bookings Booking[]
+  redemptions CouponRedemption[]
+
+  @@index([isActive, startsAt, endsAt])
+  @@index([ownerId])
+}
+
+model CouponRedemption {
+  id        String   @id @default(cuid())
+  couponId  String
+  userId    String
+  bookingId String   @unique
+  createdAt DateTime @default(now())
+
+  coupon  Coupon  @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([couponId, userId])
+}
+
+model Review {
+  id          String   @id @default(cuid())
+  bookingId   String   @unique
+  fieldId     String
+  userId      String
+  rating      Int
+  comment     String?
+  isPublished Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  field   Field   @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([fieldId, isPublished])
+  @@index([userId])
+}
+
+model Favorite {
+  id        String   @id @default(cuid())
+  userId    String
+  fieldId   String
+  createdAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  field Field @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, fieldId])
+  @@index([fieldId])
+}
+
+// ---------------------------------------------------------------------------
+// Operations
+// ---------------------------------------------------------------------------
+
+model Notification {
+  id        String              @id @default(cuid())
+  userId    String
+  bookingId String?
+  channel   NotificationChannel @default(IN_APP)
+  status    NotificationStatus  @default(PENDING)
+  title     String
+  body      String
+  sentAt    DateTime?
+  readAt    DateTime?
+  createdAt DateTime            @default(now())
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  booking Booking? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+
+  @@index([userId, readAt])
+  @@index([status])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actorEmail String?
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([entityType, entityId])
+  @@index([actorId])
+}
+
+model Setting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+
+  @@index([key])
+}

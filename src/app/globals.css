@@ -1,0 +1,182 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  --font-display: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+
+  --color-navy-50: #f2f6fb;
+  --color-navy-100: #e2ebf5;
+  --color-navy-200: #c6d7e9;
+  --color-navy-300: #9bb9d6;
+  --color-navy-400: #6894bd;
+  --color-navy-500: #4676a3;
+  --color-navy-600: #345d88;
+  --color-navy-700: #2b4b6e;
+  --color-navy-800: #16304d;
+  --color-navy-900: #0a1628;
+  --color-navy-950: #060e1c;
+
+  --color-pitch-50: #eefdf3;
+  --color-pitch-100: #d6fae2;
+  --color-pitch-200: #aff4c9;
+  --color-pitch-300: #78eaa8;
+  --color-pitch-400: #3ed982;
+  --color-pitch-500: #17c964;
+  --color-pitch-600: #0ba44f;
+  --color-pitch-700: #0a8242;
+  --color-pitch-800: #0b6738;
+  --color-pitch-900: #0a5530;
+
+  --color-sand-50: #fbf8f1;
+  --color-sand-100: #f6efdf;
+  --color-sand-200: #ebdcbc;
+
+  --shadow-card: 0 1px 2px rgba(10, 22, 40, 0.04), 0 12px 34px -18px rgba(10, 22, 40, 0.28);
+  --shadow-lift: 0 22px 60px -28px rgba(10, 22, 40, 0.5);
+
+  --radius-4xl: 2rem;
+}
+
+@layer base {
+  * {
+    border-color: color-mix(in srgb, var(--color-navy-900) 10%, transparent);
+  }
+
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background: #ffffff;
+    color: var(--color-navy-900);
+    font-family: var(--font-sans);
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    background: var(--color-pitch-200);
+    color: var(--color-navy-900);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-pitch-500);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@utility container-page {
+  width: 100%;
+  max-width: 80rem;
+  margin-inline: auto;
+  padding-inline: 1rem;
+  @media (min-width: 640px) {
+    padding-inline: 1.5rem;
+  }
+  @media (min-width: 1024px) {
+    padding-inline: 2rem;
+  }
+}
+
+@utility surface {
+  background: #ffffff;
+  border: 1px solid color-mix(in srgb, var(--color-navy-900) 8%, transparent);
+  border-radius: 1rem;
+  box-shadow: var(--shadow-card);
+}
+
+@utility hero-mesh {
+  background:
+    radial-gradient(1100px 500px at 12% -10%, rgba(23, 201, 100, 0.28), transparent 60%),
+    radial-gradient(900px 500px at 95% 10%, rgba(70, 118, 163, 0.35), transparent 55%),
+    linear-gradient(160deg, #060e1c 0%, #0a1628 45%, #102a45 100%);
+}
+
+@utility pitch-lines {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(circle at 50% 30%, black, transparent 75%);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -600px 0;
+  }
+  100% {
+    background-position: 600px 0;
+  }
+}
+
+.animate-rise {
+  animation: rise 0.55s cubic-bezier(0.21, 0.61, 0.35, 1) both;
+}
+
+.skeleton {
+  background: linear-gradient(90deg, #eef2f6 25%, #f7f9fb 50%, #eef2f6 75%);
+  background-size: 600px 100%;
+  animation: shimmer 1.4s infinite linear;
+}
+
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: #c6d7e9 transparent;
+}
+
+[dir="rtl"] .rtl-flip {
+  transform: scaleX(-1);
+}
+
+.prose-playzone h2 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin-top: 1.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.prose-playzone p {
+  margin-bottom: 0.85rem;
+  line-height: 1.7;
+  color: var(--color-navy-700);
+}
